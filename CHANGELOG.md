@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - Broker-verified senders (#48). Every session receives on `inbox/<sender>`, takes the sender from the topic, and marks messages `verified`. With `MQTT_SENDER_TOPICS=true` a session also sends on `inbox/<sender>`, sender names in admit/watch/mute match verified senders only, and correlated replies are accepted only from the verified request target. Needs a broker ACL that limits each login to its own name.
+- TLS client certificates: `MQTT_CA_FILE`, `MQTT_CERT_FILE` and `MQTT_KEY_FILE`, reread on every reconnect, and an optional `MQTT_CERT_COMMAND` that renews the files once two thirds of the certificate's lifetime has passed. `tools/mqtt-cert` issues broker and client certificates from a local CA or by having Vault PKI sign a locally made key.
 
 ## [0.5.0] - 2026-12-17
 
