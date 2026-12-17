@@ -25,6 +25,7 @@ import mqtt from 'mqtt'
 import { CatchUp, catchUpNotice, inboxId, openInbox, routeMessage } from './inbox'
 import { acceptsReply, addSender, gateSender, parseEnvelope, requestTimeoutMessage, senderFromTopic, verifiedSender, type BufferedMessage } from './message'
 import { capabilities, formatPullInbox } from './codex/delivery'
+import { loadTls, tlsConfigFromEnv } from './tls'
 import { readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { homedir } from 'os'
 import { join, dirname } from 'path'
@@ -63,6 +64,7 @@ const pull = process.argv.includes('--codex')
 const BROKER_URL = process.env.MQTT_BROKER_URL ?? 'mqtt://localhost:1883'
 const MQTT_USERNAME = process.env.MQTT_USERNAME
 const MQTT_PASSWORD = process.env.MQTT_PASSWORD
+const tlsConfig = tlsConfigFromEnv(process.env)
 const TOPIC_PREFIX = process.env.MQTT_TOPIC_PREFIX ?? 'claude'
 function safeParseInt(value: string | undefined, fallback: number, min?: number, max?: number): number {
   const n = parseInt(value ?? String(fallback), 10)
@@ -654,6 +656,7 @@ const catchUp = new CatchUp()
 const credentials = {
   ...(MQTT_USERNAME && { username: MQTT_USERNAME }),
   ...(MQTT_PASSWORD && { password: MQTT_PASSWORD }),
+  ...loadTls(tlsConfig, log),
 }
 const inboxClient = persistent ? mqtt.connect(BROKER_URL, {
   ...credentials, clientId, clean: false, resubscribe: false, reconnectPeriod: 5000,
@@ -708,6 +711,14 @@ const bufferSweep = setInterval(buffer.prune, 5 * 60 * 1000)
 
 mqttClient.on('error', (e) => log(`MQTT error: ${e.message}`))
 mqttClient.on('reconnect', () => log('Reconnecting...'))
+
+// mqtt.js builds each new connection from client.options, and emits 'reconnect'
+// just before it does, so this is where a renewed certificate gets picked up.
+if (tlsConfig.cert || tlsConfig.ca) {
+  for (const client of [mqttClient, inboxClient]) {
+    client?.on('reconnect', () => Object.assign(client.options, loadTls(tlsConfig, log)))
+  }
+}
 
 // ── Inbound message handler ─────────────────────────────────────────────────
 
